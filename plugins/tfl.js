@@ -12,25 +12,10 @@ const escapeXml = (unsafe) => {
     .replace(/'/g, '&apos;');
 };
 
+const { fetchJson } = require('../http_util');
+
 // Helper to make GET requests returning JSON
-const getJson = (url) => {
-  return new Promise((resolve, reject) => {
-    https.get(url, {
-      headers: { 'User-Agent': 'TrmnlPiServer/1.0 (RaspberryPi E-Ink Dashboard)' },
-      timeout: 5000
-    }, (res) => {
-      let data = '';
-      res.on('data', (chunk) => data += chunk);
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(data));
-        } catch (e) {
-          reject(e);
-        }
-      });
-    }).on('error', (err) => reject(err));
-  });
-};
+const getJson = (url) => fetchJson(url, { timeout: 8000 });
 
 module.exports = {
   id: "tfl",

@@ -1,5 +1,7 @@
 // renderer.js - Coordinates plugin fetching, SVG rendering, and E-Ink image processing
 const sharp = require('sharp');
+// Restrict Sharp libvips C++ memory cache to prevent long-term memory bloat on Pi OS
+sharp.cache({ memory: 10, files: 0, items: 20 });
 const fs = require('fs');
 const path = require('path');
 

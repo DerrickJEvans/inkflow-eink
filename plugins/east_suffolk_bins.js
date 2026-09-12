@@ -14,38 +14,18 @@ const escapeXml = (unsafe) => {
     .replace(/'/g, '&apos;');
 };
 
+const { fetchText } = require('../http_util');
+
 // Helper to perform HTTPS request returning a Promise
 function makeRequest(url, method = 'GET', body = null, headers = {}) {
-  return new Promise((resolve, reject) => {
-    const urlObj = new URL(url);
-    const options = {
-      method,
-      hostname: urlObj.hostname,
-      port: 443,
-      path: urlObj.pathname + urlObj.search,
-      headers: {
-        'User-Agent': USER_AGENT,
-        ...headers
-      },
-      timeout: 10000,
-      rejectUnauthorized: false
-    };
-    
-    if (body) {
-      options.headers['Content-Length'] = Buffer.byteLength(body);
-    }
-    
-    const req = https.request(options, (res) => {
-      let data = '';
-      res.on('data', (chunk) => data += chunk);
-      res.on('end', () => resolve({ statusCode: res.statusCode, headers: res.headers, body: data }));
-    });
-    
-    req.on('error', reject);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
+  return fetchText(url, {
+    method,
+    body,
+    headers: {
+      'User-Agent': USER_AGENT,
+      ...headers
+    },
+    timeout: 10000
   });
 }
 

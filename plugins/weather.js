@@ -1,6 +1,4 @@
-// weather.js - Open-Meteo Integration with beautiful e-ink SVG icons
-const http = require('http');
-const https = require('https');
+const { fetchJson } = require('../http_util');
 
 // Helper to escape XML special characters
 const escapeXml = (unsafe) => {
@@ -14,28 +12,7 @@ const escapeXml = (unsafe) => {
 };
 
 // Helper to make GET requests returning JSON
-const getJson = (url) => {
-  return new Promise((resolve, reject) => {
-    const client = url.startsWith('https') ? https : http;
-    const options = {
-      headers: { 'User-Agent': 'TrmnlPiServer/1.0 (RaspberryPi E-Ink Dashboard)' }
-    };
-    if (url.startsWith('https')) {
-      options.rejectUnauthorized = false; // Bypass certificate chain validation issues (local proxy/firewall certs)
-    }
-    client.get(url, options, (res) => {
-      let data = '';
-      res.on('data', (chunk) => data += chunk);
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(data));
-        } catch (e) {
-          reject(e);
-        }
-      });
-    }).on('error', (err) => reject(err));
-  });
-};
+const getJson = (url) => fetchJson(url, { timeout: 8000 });
 
 // Translate WMO Weather Code to string
 const getWeatherCondition = (code) => {

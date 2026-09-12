@@ -41,7 +41,18 @@ const fetchAndCachePlugin = async (device, pluginId, settings) => {
     }
 
     console.log(`[Scheduler] Fetching background data for [${pluginId}] on device [${device.id}]...`);
-    const data = await PLUGINS[pluginId].fetchData(mergedSettings, device);
+    
+    // Enforce 15-second hard execution timeout per plugin fetch to prevent socket & promise leaks
+    const timeoutMs = 15000;
+    let timer;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Plugin [${pluginId}] background fetch timed out after ${timeoutMs}ms`)), timeoutMs);
+    });
+
+    const data = await Promise.race([
+      PLUGINS[pluginId].fetchData(mergedSettings, device),
+      timeoutPromise
+    ]).finally(() => clearTimeout(timer));
     
     fs.writeFileSync(cachePath, JSON.stringify(data, null, 2), 'utf8');
     

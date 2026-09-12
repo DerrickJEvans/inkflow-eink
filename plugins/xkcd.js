@@ -17,44 +17,20 @@ const escapeXml = (unsafe) => {
     .replace(/'/g, '&apos;');
 };
 
-// Helper to make GET requests returning JSON or raw data
-const getJson = (url) => {
-  return new Promise((resolve, reject) => {
-    https.get(url, {
-      headers: { 'User-Agent': 'TrmnlPiServer/1.0 (RaspberryPi E-Ink Dashboard)' },
-      timeout: 5000
-    }, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(data));
-        } catch (e) {
-          reject(e);
-        }
-      });
-    }).on('error', reject);
-  });
-};
+const { fetchJson, fetchText } = require('../http_util');
+
+// Helper to make GET requests returning JSON
+const getJson = (url) => fetchJson(url, { timeout: 8000 });
 
 // Helper to download image as Base64 data URL
-const fetchImageBase64 = (url) => {
-  return new Promise((resolve, reject) => {
-    https.get(url, { timeout: 6000 }, (res) => {
-      if (res.statusCode !== 200) {
-        reject(new Error(`Failed to fetch image: status ${res.statusCode}`));
-        return;
-      }
-      const chunks = [];
-      res.on('data', chunk => chunks.push(chunk));
-      res.on('end', () => {
-        const buffer = Buffer.concat(chunks);
-        const mimeType = res.headers['content-type'] || 'image/png';
-        const base64 = buffer.toString('base64');
-        resolve(`data:${mimeType};base64,${base64}`);
-      });
-    }).on('error', reject);
-  });
+const fetchImageBase64 = async (url) => {
+  const res = await fetchText(url, { timeout: 8000 });
+  if (res.statusCode !== 200) {
+    throw new Error(`Failed to fetch image: status ${res.statusCode}`);
+  }
+  const contentType = res.headers['content-type'] || 'image/png';
+  const base64 = Buffer.from(res.body, 'binary').toString('base64');
+  return `data:${contentType};base64,${base64}`;
 };
 
 module.exports = {

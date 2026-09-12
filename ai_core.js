@@ -84,6 +84,7 @@ const generateWithGroq = async (prompt, systemInstruction = null, context = "gen
 
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
     headers: {
       "Authorization": `Bearer ${groqKey}`,
       "Content-Type": "application/json"
@@ -115,6 +116,7 @@ const generateWithOllama = async (prompt, systemInstruction = null, context = "g
 
   const response = await fetch(`${ollamaHost}/api/generate`, {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
     headers: {
       "Content-Type": "application/json"
     },

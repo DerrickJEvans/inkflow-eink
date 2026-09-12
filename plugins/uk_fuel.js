@@ -25,72 +25,33 @@ const haversineMiles = (lat1, lon1, lat2, lon2) => {
   return R * c;
 };
 
+const { fetchJson } = require('../http_util');
+
 // Helper to make POST requests returning JSON (OAuth2 Token)
-const getAccessToken = (clientId, clientSecret) => {
-  return new Promise((resolve, reject) => {
-    const payload = `client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}`;
-    const req = https.request('https://www.fuel-finder.service.gov.uk/api/v1/oauth/generate_access_token', {
-      method: 'POST',
-      headers: {
-        'User-Agent': 'TrmnlPiServer/1.0 (RaspberryPi E-Ink Dashboard)',
-        'Accept': 'application/json',
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Content-Length': Buffer.byteLength(payload)
-      },
-      timeout: 10000,
-      rejectUnauthorized: false
-    }, (res) => {
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        const err = new Error(`OAuth request failed with status code ${res.statusCode}`);
-        err.statusCode = res.statusCode;
-        return reject(err);
-      }
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          const json = JSON.parse(data);
-          const token = json.data && json.data.access_token;
-          if (token) resolve(token);
-          else reject(new Error('No access token in response'));
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
-    req.on('error', reject);
-    req.write(payload);
-    req.end();
+const getAccessToken = async (clientId, clientSecret) => {
+  const payload = `client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}`;
+  const json = await fetchJson('https://www.fuel-finder.service.gov.uk/api/v1/oauth/generate_access_token', {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: payload,
+    timeout: 10000
   });
+  const token = json.data && json.data.access_token;
+  if (!token) throw new Error('No access token in response');
+  return token;
 };
 
 // Helper to make GET requests returning JSON
 const getJsonWithAuth = (url, accessToken) => {
-  return new Promise((resolve, reject) => {
-    https.get(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'application/json',
-        'Authorization': `Bearer ${accessToken}`
-      },
-      timeout: 15000,
-      rejectUnauthorized: false
-    }, (res) => {
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        const err = new Error(`Request failed with status code ${res.statusCode}`);
-        err.statusCode = res.statusCode;
-        return reject(err);
-      }
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(data));
-        } catch (e) {
-          reject(e);
-        }
-      });
-    }).on('error', reject);
+  return fetchJson(url, {
+    headers: {
+      'Accept': 'application/json',
+      'Authorization': `Bearer ${accessToken}`
+    },
+    timeout: 15000
   });
 };
 
