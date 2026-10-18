@@ -1,11 +1,10 @@
-ARG BUILD_FROM=node:20-bullseye-slim
+ARG BUILD_FROM=node:20-bookworm-slim
 FROM ${BUILD_FROM}
 
-# Install essential dependencies and emoji fonts for Sharp E-ink rendering
+# Install essential dependencies, git, and emoji fonts for Sharp E-ink rendering
 RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-color-emoji \
     git \
-    jq \
     curl \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*

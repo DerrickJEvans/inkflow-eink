@@ -25,18 +25,17 @@ rm -rf /app/cache
 ln -sf "$DATA_DIR/cache" /app/cache
 ln -sf "$DATA_DIR/config.json" /app/config.json
 
-# Read configuration from Home Assistant Addon options
+# Read configuration from Home Assistant Addon options using Node.js natively
 if [ -f "$OPTIONS_FILE" ]; then
-  PORT=$(jq -r '.port // 5000' "$OPTIONS_FILE")
-  AI_PROVIDER=$(jq -r '.ai_provider // "none"' "$OPTIONS_FILE")
-  GEMINI_KEY=$(jq -r '.gemini_api_key // ""' "$OPTIONS_FILE")
-  OLLAMA_URL=$(jq -r '.ollama_url // ""' "$OPTIONS_FILE")
+  PORT=$(node -e "try { const o = require('$OPTIONS_FILE'); console.log(o.port || 5000); } catch(e) { console.log(5000); }")
+  GEMINI_KEY=$(node -e "try { const o = require('$OPTIONS_FILE'); console.log(o.gemini_api_key || ''); } catch(e) { console.log(''); }")
+  OLLAMA_URL=$(node -e "try { const o = require('$OPTIONS_FILE'); console.log(o.ollama_url || ''); } catch(e) { console.log(''); }")
 
   export PORT
-  if [ -n "$GEMINI_KEY" ] && [ "$GEMINI_KEY" != "null" ] && [ "$GEMINI_KEY" != '""' ]; then
+  if [ -n "$GEMINI_KEY" ] && [ "$GEMINI_KEY" != "null" ]; then
     export GEMINI_API_KEY="$GEMINI_KEY"
   fi
-  if [ -n "$OLLAMA_URL" ] && [ "$OLLAMA_URL" != "null" ] && [ "$OLLAMA_URL" != '""' ]; then
+  if [ -n "$OLLAMA_URL" ] && [ "$OLLAMA_URL" != "null" ]; then
     export OLLAMA_HOST="$OLLAMA_URL"
   fi
 fi
