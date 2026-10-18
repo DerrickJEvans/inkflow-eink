@@ -2,9 +2,19 @@
 
 // Resolve base URL path dynamically to support Home Assistant Ingress
 function getIngressBase() {
-  const p = window.location.pathname;
-  if (p.includes('_inkflow_server') || p.includes('hassio_ingress')) {
-    return p.endsWith('/') ? p : p + '/';
+  if (typeof window !== 'undefined' && window.__INGRESS_PATH__) {
+    const ip = window.__INGRESS_PATH__;
+    return ip.endsWith('/') ? ip : ip + '/';
+  }
+  let p = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname : '/';
+  if (p.includes('_inkflow_server') || p.includes('hassio_ingress') || p.includes('ingress')) {
+    if (p.includes('.')) {
+      p = p.substring(0, p.lastIndexOf('/') + 1);
+    }
+    if (!p.endsWith('/')) {
+      p += '/';
+    }
+    return p;
   }
   return '/';
 }

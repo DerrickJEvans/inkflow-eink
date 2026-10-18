@@ -12,11 +12,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Clone latest inkflow-eink release/code from GitHub repository
+# Pin release tag to bust Docker layer cache and guarantee fresh build
 ARG REPO_URL="https://github.com/DerrickJEvans/inkflow-eink.git"
-ARG REPO_BRANCH="main"
+ARG REPO_VERSION="v1.0.4"
 
-RUN git clone --depth 1 --branch ${REPO_BRANCH} ${REPO_URL} /app \
+RUN git clone --depth 1 --branch ${REPO_VERSION} ${REPO_URL} /app \
     && npm install --omit=dev --no-audit --no-fund
 
 COPY run.sh /run.sh

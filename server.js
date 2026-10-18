@@ -25,6 +25,19 @@ app.use((req, res, next) => {
 });
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Serve index.html with Home Assistant Ingress base href and token injection
+app.get(['/', '/index.html'], (req, res) => {
+  const ingressPath = req.headers['x-ingress-path'] || '';
+  let html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+  if (ingressPath) {
+    const cleanIngress = ingressPath.endsWith('/') ? ingressPath : ingressPath + '/';
+    html = html.replace('<head>', `<head>\n  <base href="${cleanIngress}">\n  <script>window.__INGRESS_PATH__ = "${cleanIngress}";</script>`);
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(html);
+});
+
 app.use(express.static(PUBLIC_DIR));
 
 // Load configuration
@@ -53,36 +66,6 @@ if (!fs.existsSync(configPath) && fs.existsSync(configExamplePath)) {
         console.error("Error creating local fallback config.json:", localErr);
       }
     }
-  }
-}
-
-if (fs.existsSync(configPath)) {
-  try {
-    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    // Normalize all device IDs to uppercase and deduplicate on startup
-    if (config && Array.isArray(config.devices)) {
-      const seen = new Set();
-      let deduplicated = false;
-      config.devices = config.devices.filter(d => {
-        if (!d.id) return false;
-        const normalizedId = d.id.toUpperCase();
-        d.id = normalizedId;
-        if (seen.has(normalizedId)) {
-          console.log(`[Startup] Deduplicated duplicate device ID: ${normalizedId}`);
-          deduplicated = true;
-          return false;
-        }
-        seen.add(normalizedId);
-        return true;
-      });
-      if (deduplicated) {
-        console.log("[Startup] Cleaned duplicate devices and auto-saved config.json.");
-      }
-      config.devices.forEach(populateWidgetStats);
-      saveConfig();
-    }
-  } catch (err) {
-    console.error("Error reading config.json, using defaults", err);
   }
 }
 
@@ -134,6 +117,36 @@ function populateWidgetStats(device) {
         } catch (e) {}
       }
     }
+  }
+}
+
+if (fs.existsSync(configPath)) {
+  try {
+    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    // Normalize all device IDs to uppercase and deduplicate on startup
+    if (config && Array.isArray(config.devices)) {
+      const seen = new Set();
+      let deduplicated = false;
+      config.devices = config.devices.filter(d => {
+        if (!d.id) return false;
+        const normalizedId = d.id.toUpperCase();
+        d.id = normalizedId;
+        if (seen.has(normalizedId)) {
+          console.log(`[Startup] Deduplicated duplicate device ID: ${normalizedId}`);
+          deduplicated = true;
+          return false;
+        }
+        seen.add(normalizedId);
+        return true;
+      });
+      if (deduplicated) {
+        console.log("[Startup] Cleaned duplicate devices and auto-saved config.json.");
+      }
+      config.devices.forEach(populateWidgetStats);
+      saveConfig();
+    }
+  } catch (err) {
+    console.error("Error reading config.json, using defaults", err);
   }
 }
 
