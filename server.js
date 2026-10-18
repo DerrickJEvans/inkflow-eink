@@ -1582,6 +1582,43 @@ app.get('/config.py', serveClientFile('config.py'));
 app.get('/setup_client.sh', serveClientFile('setup_client.sh'));
 app.get('/inkflow-client.sh', serveClientFile('inkflow-client.sh'));
 
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    version: '1.0.0',
+    uptime: process.uptime(),
+    devicesCount: (config.devices || []).length
+  });
+});
+
+// Home Assistant / Notification Message Endpoint
+app.post('/api/message', async (req, res) => {
+  try {
+    const { deviceId, title, message, items } = req.body;
+    if (!config.settings) config.settings = {};
+    if (!config.settings.notes) config.settings.notes = {};
+    if (title) config.settings.notes.title = title;
+    if (message) config.settings.notes.items = message;
+    if (items) config.settings.notes.items = Array.isArray(items) ? items.join('\n') : items;
+    saveConfig();
+    clearAllJsonCache();
+
+    if (deviceId) {
+      const device = config.devices.find(d => d.id === deviceId);
+      if (device) {
+        delete imageCache[device.id];
+        await fetchDeviceDisplayData(device, true, false);
+      }
+    } else {
+      (config.devices || []).forEach(d => delete imageCache[d.id]);
+    }
+    res.json({ success: true, message: "Message updated and screen refreshed!" });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Force manual refresh endpoint (called from control panel)
 app.post('/api/display/refresh', async (req, res) => {
   try {

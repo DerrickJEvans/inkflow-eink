@@ -1,0 +1,39 @@
+send_message:
+  name: Send Message / Notice
+  description: Sends a text message, alert, or checklist to the InkFlow display and triggers a screen refresh.
+  fields:
+    device_id:
+      name: Device ID
+      description: The ID of the specific device (optional, omit to update all displays).
+      required: false
+      example: "70:04:1D:XX:XX:XX"
+      selector:
+        text:
+    title:
+      name: Title
+      description: Header/Title for the message board.
+      required: false
+      default: "Notice Board"
+      example: "Home Alert"
+      selector:
+        text:
+    message:
+      name: Message
+      description: The message or notice text to display. Multiple lines will render as list items.
+      required: true
+      example: "Washing machine cycle finished!\nFront gate is locked."
+      selector:
+        text:
+          multiline: true
+
+refresh:
+  name: Refresh Display
+  description: Forces an immediate re-render and cache invalidation for an InkFlow display.
+  fields:
+    device_id:
+      name: Device ID
+      description: The ID of the device to refresh (optional, omit to refresh all displays).
+      required: false
+      example: "70:04:1D:XX:XX:XX"
+      selector:
+        text:

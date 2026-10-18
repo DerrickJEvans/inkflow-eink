@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - 'v*'
+  release:
+    types: [created, published]
   workflow_dispatch:
 
 jobs:
@@ -109,9 +111,10 @@ jobs:
           echo "Compressed image SHA256: $DOWNLOAD_SHA"
           
           # 4. Inject calculated metrics dynamically into repository JSON using jq
-          RELEASE_URL="https://github.com/DerrickJEvans/inkflow-eink/releases/latest/download/inkflow.img.xz"
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            RELEASE_URL="https://github.com/DerrickJEvans/inkflow-eink/releases/download/${{ github.ref_name }}/inkflow.img.xz"
+          TAG_NAME="${{ github.event.release.tag_name || github.ref_name }}"
+          RELEASE_URL="https://github.com/DerrickJEvans/inkflow-eink/releases/download/${TAG_NAME}/inkflow.img.xz"
+          if [[ "${TAG_NAME}" == "main" || "${TAG_NAME}" == "master" ]]; then
+            RELEASE_URL="https://github.com/DerrickJEvans/inkflow-eink/releases/latest/download/inkflow.img.xz"
           fi
 
           jq --arg ext_size "$EXTRACT_SIZE" \
@@ -140,8 +143,10 @@ jobs:
 
       - name: 🚀 Publish release packages
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'release'
         with:
+          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
+          draft: false
           files: |
             inkflow.img.xz
             inkflow-imager-repo.json

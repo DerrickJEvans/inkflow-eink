@@ -142,7 +142,10 @@ InkFlow-eInk widgets are styled using high-contrast design principles optimized 
 
 There are several options for deploying the server and clients. Use the links below to jump directly to your chosen setup path:
 
-1. [**🖥️ Step 1: Deploy the Server (Docker or Bare-Metal)**](#-step-1-server-deployment)
+1. [**🖥️ Step 1: Deploy the Server (Docker, Bare-Metal, or Home Assistant)**](#-step-1-server-deployment)
+   - [Option A: Multi-Container Docker Setup](#option-a-multi-container-docker-setup)
+   - [Option B: Native Bare-Metal Host Installation](#option-b-native-bare-metal-host-installation)
+   - [Option C: Home Assistant Add-on & Custom Integration (HAOS)](#option-c-home-assistant-add-on--custom-integration)
 2. [**📟 Step 2: Set Up Your Client Screens**](#-step-2-client-screen-setup)
    - [Option A: Headless OS Image (Automatic Firstboot Setup)](#option-a-headless-os-image-automatic-firstboot-setup)
    - [Option B: Pi Python Client (Pimoroni/Waveshare Hat Setup)](#option-b-pi-python-client-pimoroniwaveshare-epd-setup)
@@ -193,6 +196,46 @@ Best if you prefer running natively directly on your Raspberry Pi OS or Ubuntu m
    sudo ./install.sh
    ```
    * *This automated installer installs Node.js packages, compiles dependency engines, registers a native local Ollama system service, fetches the local `llama3.2:1b` model, and binds the central `inkflow-eink.service` system daemon to automatically start on boot.*
+
+---
+
+### Option C: Home Assistant Add-on & Custom Integration
+Best if you run Home Assistant (HAOS / Supervised) and want InkFlow managed entirely within Home Assistant.
+
+#### 1. Add the InkFlow Add-on Repository
+1. In Home Assistant, navigate to **Settings** → **Add-ons** → **Add-on Store**.
+2. Click the three dots (⋮) in the top-right corner and select **Repositories**.
+3. Add the custom repository URL:
+   ```text
+   https://github.com/DerrickJEvans/inkflow-eink
+   ```
+4. Click **Add**, close the dialog, and refresh the Add-on Store.
+5. Select **InkFlow Server**, click **Install**, and turn on **Start on boot** and **Show in sidebar** (Ingress).
+6. Under the **Configuration** tab, optionally set your Google Gemini API Key or local Ollama host.
+7. Click **Start**, then open **InkFlow** from your Home Assistant sidebar to access the web control center.
+
+#### 2. Install the InkFlow Custom Integration (Entities & Automations)
+To expose device battery levels, WiFi RSSI, live screen preview cards, and automation actions:
+
+- **Via HACS**: Go to **HACS** → **Integrations** → three dots (⋮) → **Custom repositories** → enter `https://github.com/DerrickJEvans/inkflow-eink` (Category: *Integration*) → **Add** → **Download**.
+- **Or Manual**: Copy the [`custom_components/inkflow`](custom_components/inkflow) directory into your Home Assistant `/config/custom_components/` folder and restart Home Assistant.
+
+Then go to **Settings** → **Devices & Services** → **Add Integration** → Search for **InkFlow TRMNL E-Ink** (Host: `localhost` or your HA IP, Port: `5000`).
+
+#### 3. Home Assistant Entities & Automation Actions
+Once added, Home Assistant creates:
+- **Sensors**: Battery Voltage (`sensor.<device>_battery_voltage`), WiFi RSSI (`sensor.<device>_wifi_signal_rssi`), Last Seen timestamp, and Current Screen.
+- **Image Entity**: `image.<device>_live_screen_preview` for real-time Lovelace dashboard cards.
+- **Buttons**: `button.<device>_refresh_screen`, `button.<device>_next_screen`, `button.<device>_previous_screen`.
+- **Services (Actions)**:
+  - `action: inkflow.send_message`: Push custom alerts, notices, or checklists to your e-ink screens from any HA automation:
+    ```yaml
+    action: inkflow.send_message
+    data:
+      title: "Washing Machine"
+      message: "Cycle complete! Hang clothes up."
+    ```
+  - `action: inkflow.refresh`: Force an immediate screen re-render.
 
 ---
 

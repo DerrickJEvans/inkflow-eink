@@ -1,0 +1,32 @@
+name: "InkFlow Server"
+slug: "inkflow_server"
+version: "1.0.0"
+description: "E-Ink Dashboard and Server for TRMNL, ESP32, and Raspberry Pi clients"
+url: "https://github.com/DerrickJEvans/inkflow-eink"
+arch:
+  - aarch64
+  - amd64
+  - armv7
+  - armhf
+startup: services
+boot: auto
+ingress: true
+ingress_port: 5000
+panel_icon: "mdi:television-ambient-light"
+ports:
+  5000/tcp: 5000
+ports_description:
+  5000/tcp: "InkFlow Web Dashboard and E-Ink Device API"
+map:
+  - share:rw
+  - config:rw
+options:
+  port: 5000
+  ai_provider: "none"
+  gemini_api_key: ""
+  ollama_url: ""
+schema:
+  port: "int(1024,65535)"
+  ai_provider: "list(none|gemini|ollama)"
+  gemini_api_key: "password?"
+  ollama_url: "str?"

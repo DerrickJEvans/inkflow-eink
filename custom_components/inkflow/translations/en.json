@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to InkFlow E-Ink Server",
+        "description": "Enter the host and port of your running InkFlow server.",
+        "data": {
+          "host": "Host / IP Address",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the InkFlow server. Check the host, port, and ensure the server or add-on is running.",
+      "unknown": "Unexpected error occurred."
+    },
+    "abort": {
+      "already_configured": "This InkFlow server is already configured."
+    }
+  }
+}
