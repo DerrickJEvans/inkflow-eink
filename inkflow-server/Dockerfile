@@ -14,7 +14,7 @@ WORKDIR /app
 
 # Pin release tag to bust Docker layer cache and guarantee fresh build
 ARG REPO_URL="https://github.com/DerrickJEvans/inkflow-eink.git"
-ARG REPO_VERSION="v1.0.4"
+ARG REPO_VERSION="v1.0.5"
 
 RUN git clone --depth 1 --branch ${REPO_VERSION} ${REPO_URL} /app \
     && npm install --omit=dev --no-audit --no-fund

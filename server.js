@@ -120,6 +120,57 @@ function populateWidgetStats(device) {
   }
 }
 
+function cleanSingleIp(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  let ip = raw.trim().replace(/^[\[\s]+|[\]\s,]+$/g, '');
+  if (!ip) return null;
+
+  if (ip.startsWith('::ffff:')) {
+    ip = ip.substring(7);
+  }
+  if (ip === '::1') {
+    ip = '127.0.0.1';
+  }
+  // Strip port from IPv4 if present (e.g. 192.168.1.1:5000)
+  if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d+$/.test(ip)) {
+    ip = ip.split(':')[0];
+  }
+  // Remove zone index from IPv6 if present (e.g. fe80::1%eth0)
+  if (ip.includes('%')) {
+    ip = ip.split('%')[0];
+  }
+  return ip;
+}
+
+function extractBestIp(req) {
+  const forwarded = req.headers ? req.headers['x-forwarded-for'] : null;
+  const forwardedCandidates = [];
+  if (forwarded) {
+    if (typeof forwarded === 'string') {
+      forwardedCandidates.push(...forwarded.split(','));
+    } else if (Array.isArray(forwarded)) {
+      forwardedCandidates.push(...forwarded);
+    }
+  }
+  const cleanedForwarded = forwardedCandidates.map(c => cleanSingleIp(c)).filter(Boolean);
+  const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
+
+  if (cleanedForwarded.length > 0) {
+    const lanIpv4 = cleanedForwarded.find(ip => ipv4Regex.test(ip) && !ip.startsWith('172.30.') && !ip.startsWith('172.17.') && ip !== '127.0.0.1');
+    if (lanIpv4) return lanIpv4;
+
+    const anyIpv4 = cleanedForwarded.find(ip => ipv4Regex.test(ip) && !ip.startsWith('172.30.') && !ip.startsWith('172.17.'));
+    if (anyIpv4) return anyIpv4;
+
+    return cleanedForwarded[0];
+  }
+
+  if (req.socket && req.socket.remoteAddress) {
+    return cleanSingleIp(req.socket.remoteAddress);
+  }
+  return null;
+}
+
 if (fs.existsSync(configPath)) {
   try {
     config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -142,7 +193,12 @@ if (fs.existsSync(configPath)) {
       if (deduplicated) {
         console.log("[Startup] Cleaned duplicate devices and auto-saved config.json.");
       }
-      config.devices.forEach(populateWidgetStats);
+      config.devices.forEach(d => {
+        if (d.lastIp) {
+          d.lastIp = cleanSingleIp(d.lastIp);
+        }
+        populateWidgetStats(d);
+      });
       saveConfig();
     }
   } catch (err) {
@@ -193,14 +249,23 @@ const imageCache = {};
  */
 const recordDeviceConnection = (device, req) => {
   try {
-    let ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
-    if (!ip) return;
-    
-    // Clean IPv4 mapped to IPv6 addresses
-    if (ip.startsWith('::ffff:')) {
-      ip = ip.substring(7);
+    const reqPath = req.path || "";
+    const userAgent = req.headers ? (req.headers['user-agent'] || "") : "";
+    const fw = req.headers ? req.headers['fw-version'] : null;
+
+    // Distinguish browser preview requests from real device requests
+    const isHardware = device.clientType && device.clientType !== "Web Preview / API";
+    const isBrowserPreview = (reqPath === '/api/display/image.png' || reqPath === '/api/display/image.bmp') &&
+      !userAgent.toLowerCase().includes('python') &&
+      (!fw || !fw.includes('InkFlow'));
+
+    // If this is a hardware device already identified, ignore browser preview requests for lastIp & lastSeen
+    if (isHardware && isBrowserPreview) {
+      return;
     }
-    if (ip === '::1') ip = '127.0.0.1';
+
+    let ip = extractBestIp(req);
+    if (!ip) return;
     
     let changed = false;
     if (device.lastIp !== ip) {
@@ -215,14 +280,11 @@ const recordDeviceConnection = (device, req) => {
     }
 
     // Capture telemetry headers from physical TRMNL BYOS hardware
-    const battery = req.headers['battery-voltage'];
-    const fw = req.headers['fw-version'];
-    const rssi = req.headers['rssi'];
+    const battery = req.headers ? req.headers['battery-voltage'] : null;
+    const rssi = req.headers ? req.headers['rssi'] : null;
 
     // Identify Client Firmware Type Symmetrically
     let clientType = device.clientType || "InkFlow C++ Client";
-    const reqPath = req.path || "";
-    const userAgent = req.headers['user-agent'] || "";
 
     if (reqPath === '/api/display/raw') {
       if (fw && fw.includes('InkFlow-XIAO')) {
@@ -271,7 +333,7 @@ const recordDeviceConnection = (device, req) => {
     }
     
     // Asynchronously perform reverse lookup to resolve local mDNS or domain names
-    if (ip && ip !== '127.0.0.1') {
+    if (ip && ip !== '127.0.0.1' && !ip.toLowerCase().startsWith('fe80:')) {
       dns.reverse(ip, (err, hostnames) => {
         if (!err && hostnames && hostnames.length > 0) {
           const resolvedHost = hostnames[0];

@@ -1029,9 +1029,12 @@ function selectDevice(deviceId, isNew = false) {
     const netEl = document.getElementById('edit-device-network');
     if (netEl) {
       if (device.lastIp) {
-        netEl.value = device.lastHostname ? `${device.lastHostname} (${device.lastIp})` : device.lastIp;
+        const displayText = device.lastHostname ? `${device.lastHostname} (${device.lastIp})` : device.lastIp;
+        netEl.value = displayText;
+        netEl.title = displayText;
       } else {
         netEl.value = 'Never connected';
+        netEl.title = 'Device has not reported telemetry yet';
       }
     }
 

@@ -1445,6 +1445,28 @@ textarea:focus {
   width: 100%;
 }
 
+.settings-form-row .form-group.col-span-2 {
+  grid-column: span 2;
+  min-width: 260px;
+}
+
+#edit-device-network {
+  width: 100%;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.88rem;
+  letter-spacing: -0.2px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@media (max-width: 650px) {
+  .settings-form-row .form-group.col-span-2 {
+    grid-column: span 1;
+    min-width: unset;
+  }
+}
+
 .btn-save-layout {
   display: block;
   width: fit-content;
