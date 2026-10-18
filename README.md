@@ -2,6 +2,7 @@
 ![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-green.svg)
 ![Platform](https://img.shields.io/badge/platform-Raspberry%20Pi%20%7C%20Arduino%20%7C%20ESP32-orange.svg)
 ![E-Paper](https://img.shields.io/badge/E--Paper-Waveshare%20%7C%20TRMNL-informational.svg)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Add--on%20%26%20HACS-41BDF5.svg?logo=home-assistant&logoColor=white)](https://github.com/DerrickJEvans/inkflow-eink)
 
 # ✒️ InkFlow-eInk Server — Universal Custom E-Paper Dashboard Platform
 
@@ -200,42 +201,170 @@ Best if you prefer running natively directly on your Raspberry Pi OS or Ubuntu m
 ---
 
 ### Option C: Home Assistant Add-on & Custom Integration
-Best if you run Home Assistant (HAOS / Supervised) and want InkFlow managed entirely within Home Assistant.
+Best if you run Home Assistant (HAOS or Home Assistant Supervised) and want InkFlow fully integrated with your smart home.
 
-#### 1. Add the InkFlow Add-on Repository
+#### 💡 Unified Architecture & Zero CPU Overhead
+- **Zero Code Divergence**: The Home Assistant deployment uses the exact same core server and decoupled background caching engine as bare-metal Pi and Docker setups.
+- **No Wasted CPU**: The add-on runs **strictly as a headless network server** (`server.js`) to generate SVG layouts, dither bitmaps, and serve REST endpoints. No local hardware display drivers (SPI/GPIO) are executed on the Home Assistant host, keeping resource consumption minimal.
+- **Seamless Ingress**: The entire glassmorphic InkFlow Web Control Center is embedded directly into your Home Assistant sidebar via Ingress with automatic base path routing.
+
+---
+
+#### 1. Install the InkFlow Server Add-on
 1. In Home Assistant, navigate to **Settings** → **Add-ons** → **Add-on Store**.
-2. Click the three dots (⋮) in the top-right corner and select **Repositories**.
+2. Click the three dots (**⋮**) in the top-right corner and select **Repositories**.
 3. Add the custom repository URL:
    ```text
    https://github.com/DerrickJEvans/inkflow-eink
    ```
 4. Click **Add**, close the dialog, and refresh the Add-on Store.
-5. Select **InkFlow Server**, click **Install**, and turn on **Start on boot** and **Show in sidebar** (Ingress).
-6. Under the **Configuration** tab, optionally set your Google Gemini API Key or local Ollama host.
-7. Click **Start**, then open **InkFlow** from your Home Assistant sidebar to access the web control center.
+5. Select **InkFlow Server**, click **Install**, and enable:
+   - **Start on boot**: Yes
+   - **Watchdog**: Yes
+   - **Show in sidebar**: Yes
+6. Under the **Configuration** tab, customize options as needed:
 
-#### 2. Install the InkFlow Custom Integration (Entities & Automations)
-To expose device battery levels, WiFi RSSI, live screen preview cards, and automation actions:
+   | Option | Type | Default | Description |
+   |---|---|---|---|
+   | `port` | integer | `5000` | TCP host port for incoming e-ink client requests. |
+   | `gemini_api_key` | string | `""` | *(Optional)* Google Gemini API key for AI Briefing & AI Advisor widgets. |
+   | `ollama_host` | string | `""` | *(Optional)* URL to a local Ollama server (e.g. `http://192.168.1.50:11434`). |
 
-- **Via HACS**: Go to **HACS** → **Integrations** → three dots (⋮) → **Custom repositories** → enter `https://github.com/DerrickJEvans/inkflow-eink` (Category: *Integration*) → **Add** → **Download**.
-- **Or Manual**: Copy the [`custom_components/inkflow`](custom_components/inkflow) directory into your Home Assistant `/config/custom_components/` folder and restart Home Assistant.
+7. Click **Save** and **Start**.
+8. Click **InkFlow** in your Home Assistant sidebar to open the Web Control Center. All layouts, active device carousels, and cached images are safely stored in `/data/inkflow` across add-on upgrades.
 
-Then go to **Settings** → **Devices & Services** → **Add Integration** → Search for **InkFlow TRMNL E-Ink** (Host: `localhost` or your HA IP, Port: `5000`).
+---
 
-#### 3. Home Assistant Entities & Automation Actions
-Once added, Home Assistant creates:
-- **Sensors**: Battery Voltage (`sensor.<device>_battery_voltage`), WiFi RSSI (`sensor.<device>_wifi_signal_rssi`), Last Seen timestamp, and Current Screen.
-- **Image Entity**: `image.<device>_live_screen_preview` for real-time Lovelace dashboard cards.
-- **Buttons**: `button.<device>_refresh_screen`, `button.<device>_next_screen`, `button.<device>_previous_screen`.
-- **Services (Actions)**:
-  - `action: inkflow.send_message`: Push custom alerts, notices, or checklists to your e-ink screens from any HA automation:
-    ```yaml
-    action: inkflow.send_message
+#### 2. Connect Your Physical E-Ink Displays
+Configure your physical displays on your local WiFi network to point to your Home Assistant server:
+
+* **API Server Host**: `http://<YOUR_HOME_ASSISTANT_IP>:5000`
+* **API Endpoints**:
+  * **Seeed Studio XIAO / ESP32-S3 & Arduino Uno R4 WiFi**: `GET /api/display/raw`
+  * **Official TRMNL BYOS Hardware**: `GET /api/display` and `GET /api/setup`
+  * **Raspberry Pi Python Client**: `GET /api/display/raw` (Monochrome) or `GET /api/display/image.png` (4-level Grayscale)
+
+> [!TIP]
+> **Zero-Touch Auto Registration**: As soon as a client makes its first poll to port 5000, it automatically registers in InkFlow. Its battery voltage, WiFi RSSI signal strength, client firmware type, and local mDNS hostname will immediately display in the control center.
+
+---
+
+#### 3. Install the InkFlow Custom Integration (HACS)
+To expose battery levels, WiFi signal, screen preview cards, and automation actions to Home Assistant Core:
+
+##### Option 1: Via HACS (Recommended)
+1. In Home Assistant, navigate to **HACS** → **Integrations**.
+2. Click the three dots (**⋮**) in the top-right corner and select **Custom repositories**.
+3. Enter `https://github.com/DerrickJEvans/inkflow-eink`, select Category **Integration**, and click **Add**.
+4. Search for **InkFlow TRMNL E-Ink**, click **Download**, and restart Home Assistant when prompted.
+
+##### Option 2: Manual Installation
+Copy the [`custom_components/inkflow`](custom_components/inkflow) directory from this repository into your Home Assistant `/config/custom_components/` directory and restart Home Assistant.
+
+##### Configuration Flow
+1. Go to **Settings** → **Devices & Services** → **Add Integration**.
+2. Search for **InkFlow TRMNL E-Ink**.
+3. Enter your server connection details:
+   - **Host**: `localhost` (if running on the same HA instance) or your HA host IP.
+   - **Port**: `5000`
+4. Click **Submit**. Home Assistant will discover all registered screens and create a unified Device with individual entities.
+
+---
+
+#### 4. Entities, Lovelace Cards & Automation Examples
+
+##### Exposed Entities Per Display
+* **Sensors**:
+  * `sensor.<device_id>_battery_voltage` — Real-time battery voltage in Volts (e.g. `4.06 V`).
+  * `sensor.<device_id>_wifi_signal_rssi` — WiFi RSSI signal strength in dBm (e.g. `-28 dBm`).
+  * `sensor.<device_id>_client_type` — Hardware client type (e.g. `InkFlow XIAO Client`).
+  * `sensor.<device_id>_last_seen` — ISO timestamp of the last successful client poll.
+  * `sensor.<device_id>_current_screen` — Currently active widget name.
+* **Live Image Entity**:
+  * `image.<device_id>_live_screen_preview` — Live, dithered visual representation of what is currently drawn on the physical screen.
+* **Buttons**:
+  * `button.<device_id>_refresh_screen` — Trigger an immediate server re-render.
+  * `button.<device_id>_next_screen` — Advance to the next widget in rotation.
+  * `button.<device_id>_previous_screen` — Go back to the previous widget.
+
+---
+
+##### Lovelace Dashboard Card Example
+Add a **Picture Entity** card to view your live e-ink screen in your Home Assistant dashboard:
+
+```yaml
+type: picture-entity
+entity: image.lounge_display_live_screen_preview
+name: Lounge Display Preview
+show_state: false
+show_name: true
+tap_action:
+  action: more-info
+```
+
+Or a rich summary card with battery and WiFi diagnostics:
+
+```yaml
+type: entities
+title: 📟 E-Ink Lounge Screen
+entities:
+  - entity: image.lounge_display_live_screen_preview
+  - entity: sensor.lounge_display_battery_voltage
+  - entity: sensor.lounge_display_wifi_signal_rssi
+  - entity: sensor.lounge_display_current_screen
+  - entity: button.lounge_display_next_screen
+```
+
+---
+
+##### Automation Examples
+
+###### 1. Push Home Alerts to Screen Notice Board
+Push laundry, doorbell, or reminder notices directly to your e-ink screen from any Home Assistant automation using the `inkflow.send_message` action:
+
+```yaml
+alias: "Laundry: Notify E-Ink Display when Washing Machine Finishes"
+trigger:
+  - platform: state
+    entity_id: sensor.washing_machine_status
+    to: "finished"
+action:
+  - action: inkflow.send_message
     data:
-      title: "Washing Machine"
-      message: "Cycle complete! Hang clothes up."
-    ```
-  - `action: inkflow.refresh`: Force an immediate screen re-render.
+      title: "🧺 Laundry Complete"
+      message: "The washing cycle has finished. Please empty the machine."
+```
+
+###### 2. Advance Display Carousel on Motion or Button Press
+Cycle through your widgets whenever a physical Zigbee/Z-Wave button is pressed or motion is detected:
+
+```yaml
+alias: "Desk Motion: Next E-Ink Screen"
+trigger:
+  - platform: state
+    entity_id: binary_sensor.desk_motion_sensor
+    to: "on"
+action:
+  - action: button.press
+    target:
+      entity_id: button.lounge_display_next_screen
+```
+
+###### 3. Low Battery Warning Notification
+Receive a notification on your smartphone when an e-ink display battery drops low:
+
+```yaml
+alias: "Alert: E-Ink Display Low Battery"
+trigger:
+  - platform: numeric_state
+    entity_id: sensor.lounge_display_battery_voltage
+    below: 3.60
+action:
+  - action: notify.notify
+    data:
+      title: "🔋 E-Ink Battery Low"
+      message: "The Lounge e-ink display battery is at {{ states('sensor.lounge_display_battery_voltage') }}V. Please recharge soon."
+```
 
 ---
 
