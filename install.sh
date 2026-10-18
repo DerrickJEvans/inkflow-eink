@@ -46,7 +46,7 @@ fi
 
 echo -e "${CYAN}[1/5] Updating package cache and installing fonts...${NC}"
 apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Check-Date=false update -y
-apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Check-Date=false install -y fonts-noto-color-emoji
+apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Check-Date=false install -y fonts-noto-color-emoji fontconfig
 
 # 2. Install Node.js and npm if not available
 if ! command -v node &> /dev/null || ! command -v npm &> /dev/null; then
