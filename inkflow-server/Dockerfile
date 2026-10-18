@@ -4,6 +4,7 @@ FROM ${BUILD_FROM}
 # Install essential dependencies, git, and emoji fonts for Sharp E-ink rendering
 RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-color-emoji \
+    fontconfig \
     git \
     curl \
     ca-certificates \

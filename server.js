@@ -86,18 +86,18 @@ if (fs.existsSync(configPath)) {
   }
 }
 
-const saveConfig = () => {
+function saveConfig() {
   try {
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
   } catch (err) {
     console.error(`Error saving config.json to ${configPath}:`, err);
   }
-};
+}
 
 /**
  * Records widget telemetry timestamps (lastUpdated, lastRendered, lastDelivered)
  */
-const updateWidgetStat = (deviceId, pluginId, eventType) => {
+function updateWidgetStat(deviceId, pluginId, eventType) {
   if (!deviceId || !pluginId || !eventType) return;
   const targetId = deviceId.replace(/:/g, '').toUpperCase();
   const device = (config.devices || []).find(d => d.id && d.id.toUpperCase() === targetId);
@@ -108,12 +108,12 @@ const updateWidgetStat = (deviceId, pluginId, eventType) => {
 
   device.widgetStats[pluginId][eventType] = new Date().toISOString();
   saveConfig();
-};
+}
 
 /**
  * Ensures widgetStats structure exists and falls back lastUpdated to cache file mtime if missing
  */
-const populateWidgetStats = (device) => {
+function populateWidgetStats(device) {
   if (!device) return;
   if (!device.widgetStats) device.widgetStats = {};
   const activePlugins = device.activePlugins || [];
@@ -135,7 +135,7 @@ const populateWidgetStats = (device) => {
       }
     }
   }
-};
+}
 
 const clearDeviceJsonCache = (deviceId) => {
   try {
