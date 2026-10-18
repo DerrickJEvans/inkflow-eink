@@ -1,8 +1,38 @@
 // index.js - Control Center Frontend Logic
+
+// Resolve base URL path dynamically to support Home Assistant Ingress
+function getIngressBase() {
+  const p = window.location.pathname;
+  if (p.includes('_inkflow_server') || p.includes('hassio_ingress')) {
+    return p.endsWith('/') ? p : p + '/';
+  }
+  return '/';
+}
+const INGRESS_BASE = getIngressBase();
+
+function apiUrl(endpoint) {
+  if (!endpoint) return '';
+  const clean = endpoint.startsWith('/') ? endpoint.slice(1) : endpoint;
+  return INGRESS_BASE === '/' ? '/' + clean : INGRESS_BASE + clean;
+}
+
+// Automatically rewrite all /api/ fetch calls when running behind Home Assistant Ingress
+(function() {
+  if (INGRESS_BASE !== '/') {
+    const originalFetch = window.fetch;
+    window.fetch = function(resource, init) {
+      if (typeof resource === 'string' && resource.startsWith('/api/')) {
+        resource = apiUrl(resource);
+      }
+      return originalFetch.call(this, resource, init);
+    };
+  }
+})();
+
 let serverConfig = { devices: [], settings: {} };
 let activeDeviceId = null;
 let hostIpAddress = window.location.hostname || '192.168.1.100';
-let hostPort = window.location.port || '5000';
+let hostPort = (window.location.pathname.includes('_inkflow_server') || window.location.pathname.includes('hassio_ingress')) ? '5000' : (window.location.port || '5000');
 let availablePlugins = []; // Holds all dynamic/AI plugins
 const pluginIcons = {
   weather: '🌤️',
@@ -1163,18 +1193,18 @@ function selectMockupTab(device, index, mode, pluginId) {
   });
   
   if (mode === 'live' || !pluginId) {
-    const imgUrl = `/api/display/image.png?device=${device.id}&t=${Date.now()}`;
+    const imgUrl = apiUrl(`/api/display/image.png?device=${device.id}&t=${Date.now()}`);
     mockupScreen.innerHTML = '';
     mockupScreen.style.backgroundImage = `url('${imgUrl}')`;
     btnViewPng.href = imgUrl;
-    btnViewRaw.href = `/api/display/raw?device=${device.id}&width=${device.width}&height=${device.height}`;
+    btnViewRaw.href = apiUrl(`/api/display/raw?device=${device.id}&width=${device.width}&height=${device.height}`);
   } else {
-    const imgUrl = `/api/display/preview-plugin.png?plugin=${pluginId}&width=${device.width}&height=${device.height}&dither=${device.ditherMode || 'floyd-steinberg'}&t=${Date.now()}`;
+    const imgUrl = apiUrl(`/api/display/preview-plugin.png?plugin=${pluginId}&width=${device.width}&height=${device.height}&dither=${device.ditherMode || 'floyd-steinberg'}&t=${Date.now()}`);
     mockupScreen.innerHTML = '';
     mockupScreen.style.backgroundImage = `url('${imgUrl}')`;
     
     btnViewPng.href = imgUrl;
-    btnViewRaw.href = `/api/display/preview-plugin.png?plugin=${pluginId}&width=${device.width}&height=${device.height}&dither=${device.ditherMode || 'floyd-steinberg'}&t=${Date.now()}`;
+    btnViewRaw.href = apiUrl(`/api/display/preview-plugin.png?plugin=${pluginId}&width=${device.width}&height=${device.height}&dither=${device.ditherMode || 'floyd-steinberg'}&t=${Date.now()}`);
   }
 }
 
@@ -1193,17 +1223,17 @@ function updateScreenMockup(deviceId) {
 
   // Apply current active tab E-Ink view
   if (mockupPreviewMode === 'live' || !mockupPreviewPluginId) {
-    const imgUrl = `/api/display/image.png?device=${device.id}&t=${Date.now()}`;
+    const imgUrl = apiUrl(`/api/display/image.png?device=${device.id}&t=${Date.now()}`);
     mockupScreen.innerHTML = '';
     mockupScreen.style.backgroundImage = `url('${imgUrl}')`;
     btnViewPng.href = imgUrl;
-    btnViewRaw.href = `/api/display/raw?device=${device.id}&width=${device.width}&height=${device.height}`;
+    btnViewRaw.href = apiUrl(`/api/display/raw?device=${device.id}&width=${device.width}&height=${device.height}`);
   } else {
-    const imgUrl = `/api/display/preview-plugin.png?plugin=${mockupPreviewPluginId}&width=${device.width}&height=${device.height}&dither=${device.ditherMode || 'floyd-steinberg'}&t=${Date.now()}`;
+    const imgUrl = apiUrl(`/api/display/preview-plugin.png?plugin=${mockupPreviewPluginId}&width=${device.width}&height=${device.height}&dither=${device.ditherMode || 'floyd-steinberg'}&t=${Date.now()}`);
     mockupScreen.innerHTML = '';
     mockupScreen.style.backgroundImage = `url('${imgUrl}')`;
     btnViewPng.href = imgUrl;
-    btnViewRaw.href = `/api/display/preview-plugin.png?plugin=${mockupPreviewPluginId}&width=${device.width}&height=${device.height}&dither=${device.ditherMode || 'floyd-steinberg'}&t=${Date.now()}`;
+    btnViewRaw.href = apiUrl(`/api/display/preview-plugin.png?plugin=${mockupPreviewPluginId}&width=${device.width}&height=${device.height}&dither=${device.ditherMode || 'floyd-steinberg'}&t=${Date.now()}`);
   }
 }
 
@@ -1776,7 +1806,7 @@ function updateAiPreviewMockup(pluginId) {
   if (aiMockupRes) aiMockupRes.innerText = `${width} x ${height}`;
   if (aiMockupViewport) aiMockupViewport.style.aspectRatio = `${width} / ${height}`;
 
-  const imgUrl = `/api/display/preview-plugin.png?plugin=${pluginId}&width=${width}&height=${height}&t=${Date.now()}`;
+  const imgUrl = apiUrl(`/api/display/preview-plugin.png?plugin=${pluginId}&width=${width}&height=${height}&t=${Date.now()}`);
   aiMockupScreen.innerHTML = '';
   aiMockupScreen.style.backgroundImage = `url('${imgUrl}')`;
 
