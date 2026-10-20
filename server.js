@@ -1537,7 +1537,16 @@ app.all('/api/display', async (req, res) => {
     // Trigger render to keep files up to date
     await fetchDeviceDisplayData(device, false, true);
 
-    const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+    const isLocalHost = req.headers.host && (
+      req.headers.host.includes(':5000') ||
+      req.headers.host.includes('192.168.') ||
+      req.headers.host.includes('10.') ||
+      req.headers.host.includes('172.') ||
+      req.headers.host.includes('.local') ||
+      req.headers.host.includes('localhost') ||
+      req.headers.host.includes('127.0.0.1')
+    );
+    const protocol = isLocalHost ? 'http' : (req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http');
     const serverIp = req.headers.host;
     
     const ditherMode = device.ditherMode || 'floyd-steinberg';
@@ -1610,9 +1619,23 @@ app.all('/api/setup', (req, res) => {
     const friendlyId = mac.replace(/:/g, '').slice(-6).toUpperCase();
     
     // Construct the immediate setup/rendering image URL
-    const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+    const isLocalHost = req.headers.host && (
+      req.headers.host.includes(':5000') ||
+      req.headers.host.includes('192.168.') ||
+      req.headers.host.includes('10.') ||
+      req.headers.host.includes('172.') ||
+      req.headers.host.includes('.local') ||
+      req.headers.host.includes('localhost') ||
+      req.headers.host.includes('127.0.0.1')
+    );
+    const protocol = isLocalHost ? 'http' : (req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http');
     const serverIp = req.headers.host;
-    const imageUrl = `${protocol}://${serverIp}/api/display/image.png?device=${device.id}`;
+
+    const ditherMode = device.ditherMode || 'floyd-steinberg';
+    const is4Gray = ditherMode === '4gray' || ditherMode === '4-gray';
+    const ext = is4Gray ? 'png' : 'bmp';
+    const filename = `setup-${device.id}.${ext}`;
+    const imageUrl = `${protocol}://${serverIp}/api/display/image.${ext}?device=${device.id}`;
     
     // Return official TRMNL BYOS registration response format
     res.json({
@@ -1621,6 +1644,7 @@ app.all('/api/setup', (req, res) => {
       api_key: device.id,
       friendly_id: friendlyId,
       image_url: imageUrl,
+      filename: filename,
       message: "Welcome to InkFlow E-Ink Server!"
     });
   } catch (err) {

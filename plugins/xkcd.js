@@ -17,19 +17,19 @@ const escapeXml = (unsafe) => {
     .replace(/'/g, '&apos;');
 };
 
-const { fetchJson, fetchText } = require('../http_util');
+const { fetchJson, fetchBuffer } = require('../http_util');
 
 // Helper to make GET requests returning JSON
 const getJson = (url) => fetchJson(url, { timeout: 8000 });
 
 // Helper to download image as Base64 data URL
 const fetchImageBase64 = async (url) => {
-  const res = await fetchText(url, { timeout: 8000 });
+  const res = await fetchBuffer(url, { timeout: 8000 });
   if (res.statusCode !== 200) {
     throw new Error(`Failed to fetch image: status ${res.statusCode}`);
   }
   const contentType = res.headers['content-type'] || 'image/png';
-  const base64 = Buffer.from(res.body, 'binary').toString('base64');
+  const base64 = res.body.toString('base64');
   return `data:${contentType};base64,${base64}`;
 };
 
@@ -166,7 +166,7 @@ module.exports = {
       
       let comicElement = '';
       if (data.base64Img) {
-        comicElement = `<image x="${padding}" y="${headerHeight + 16}" width="${width - padding * 2}" height="320" href="${data.base64Img}" preserveAspectRatio="xMidYMid meet" />`;
+        comicElement = `<image x="${padding}" y="${headerHeight + 16}" width="${width - padding * 2}" height="320" href="${data.base64Img}" xlink:href="${data.base64Img}" preserveAspectRatio="xMidYMid meet" />`;
       } else {
         comicElement = `
           <rect x="${padding}" y="58" width="${width - padding * 2}" height="320" rx="8" fill="none" stroke="black" stroke-width="1.5" stroke-dasharray="4,4" />
@@ -202,7 +202,7 @@ module.exports = {
       
       let comicElement = '';
       if (data.base64Img) {
-        comicElement = `<image x="${padding}" y="${headerHeight + 10}" width="${width - padding * 2}" height="182" href="${data.base64Img}" preserveAspectRatio="xMidYMid meet" />`;
+        comicElement = `<image x="${padding}" y="${headerHeight + 10}" width="${width - padding * 2}" height="182" href="${data.base64Img}" xlink:href="${data.base64Img}" preserveAspectRatio="xMidYMid meet" />`;
       } else {
         comicElement = `<text x="${width / 2}" y="130" font-family="sans-serif" font-size="12" font-weight="bold" fill="black" text-anchor="middle">Comic Offline</text>`;
       }
