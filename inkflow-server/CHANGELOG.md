@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.6] - 2026-10-20
+- Fix TRMNL firmware v1.8.17 setup handshake by returning required filename parameter.
+- Enforce plain HTTP protocol on LAN/port 5000 requests to avoid SSL errors from reverse proxies.
+- Fix XKCD comic image downloading and rendering with leak-safe binary buffer client.
+
 ## [1.0.5] - 2026-10-18
 - Prioritize client IPv4 addresses over reverse-proxy / IPv6 link-local addresses.
 - Prevent browser web previews from overwriting physical device IP and telemetry.
