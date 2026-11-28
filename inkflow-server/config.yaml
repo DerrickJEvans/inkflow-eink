@@ -1,6 +1,6 @@
 name: "InkFlow Server"
 slug: "inkflow_server"
-version: "1.0.6"
+version: "1.0.7"
 description: "E-Ink Dashboard and Server for TRMNL, ESP32, and Raspberry Pi clients"
 url: "https://github.com/DerrickJEvans/inkflow-eink"
 arch:

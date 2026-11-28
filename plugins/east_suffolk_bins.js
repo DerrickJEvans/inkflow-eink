@@ -1,7 +1,13 @@
-// east_suffolk_bins.js - East Suffolk Council Bin Collection Dates Finder Plugin
-const https = require('https');
+// east_suffolk_bins.js - East Suffolk Council Bin Collection Dates Plugin (Cloud 9 Mobile API)
+const { fetchJson } = require('../http_util');
 
-const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const CLOUD9_API_BASE = 'https://apps.cloud9technologies.com/eastsuffolk/citizenmobile/mobileapi';
+const CLOUD9_HEADERS = {
+  'Authorization': 'Basic Y2xvdWQ5OmlkQmNWNGJvcjU=',
+  'Accept': 'application/json',
+  'Content-Type': 'application/json',
+  'x-api-version': '2'
+};
 
 // Helper to escape XML special characters
 const escapeXml = (unsafe) => {
@@ -14,30 +20,70 @@ const escapeXml = (unsafe) => {
     .replace(/'/g, '&apos;');
 };
 
-const { fetchText } = require('../http_util');
-
-// Helper to perform HTTPS request returning a Promise
-function makeRequest(url, method = 'GET', body = null, headers = {}) {
-  return fetchText(url, {
-    method,
-    body,
-    headers: {
-      'User-Agent': USER_AGENT,
-      ...headers
-    },
-    timeout: 10000
+function cloud9Request(path) {
+  return fetchJson(`${CLOUD9_API_BASE}${path}`, {
+    method: 'GET',
+    headers: CLOUD9_HEADERS,
+    timeout: 15000
   });
 }
 
-function parseCookies(responseHeaders) {
-  const cookies = [];
-  if (responseHeaders['set-cookie']) {
-    responseHeaders['set-cookie'].forEach(cookieStr => {
-      const parts = cookieStr.split(';')[0].split('=');
-      cookies.push({ name: parts[0].trim(), value: parts[1].trim() });
-    });
+// Parse YYYY-MM-DD as local midnight to avoid UTC timezone day-shift issues
+function parseLocalDate(dateStr) {
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length === 3 && !parts.some(Number.isNaN)) {
+    return new Date(parts[0], parts[1] - 1, parts[2]);
   }
-  return cookies;
+  const d = new Date(dateStr);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+// Extract YYYY-MM-DD string from ISO or UK date strings
+function extractIsoDate(value) {
+  if (!value || typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  const isoMatch = trimmed.match(/(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const ukMatch = trimmed.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/);
+  if (ukMatch) return `${ukMatch[3]}-${ukMatch[2]}-${ukMatch[1]}`;
+  return null;
+}
+
+// Resolve a property UPRN using Cloud 9's postcode address lookup
+async function lookupUprnByPostcode(postcode, addressFilter) {
+  const cleanPostcode = postcode.trim().toUpperCase();
+  const data = await cloud9Request(`/addresses?postcode=${encodeURIComponent(cleanPostcode)}`);
+  const addresses = Array.isArray(data && data.addresses) ? data.addresses : [];
+
+  if (addresses.length === 0) {
+    throw new Error(`No addresses found for postcode "${cleanPostcode}"`);
+  }
+
+  const filter = (addressFilter || '').trim().toLowerCase();
+  if (!filter) {
+    return {
+      uprn: String(addresses[0].uprn),
+      address: addresses[0].fullAddress || addresses[0].addressLine1 || cleanPostcode
+    };
+  }
+
+  // Prefer exact house number/word token match, then substring match
+  const escaped = filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const wordRegex = new RegExp(`(?:^|\\b)${escaped}(?:\\b|$)`, 'i');
+
+  const match =
+    addresses.find(a => wordRegex.test(`${a.addressLine1 || ''} ${a.addressLine2 || ''} ${a.fullAddress || ''}`)) ||
+    addresses.find(a => `${a.addressLine1 || ''} ${a.addressLine2 || ''} ${a.fullAddress || ''}`.toLowerCase().includes(filter));
+
+  if (!match || !match.uprn) {
+    throw new Error(`No address matching "${addressFilter}" found in postcode "${cleanPostcode}"`);
+  }
+
+  return {
+    uprn: String(match.uprn),
+    address: match.fullAddress || match.addressLine1 || cleanPostcode
+  };
 }
 
 // Map collection descriptions to clean types and colors
@@ -55,7 +101,7 @@ const parseBinType = (rawType) => {
   let shortName = name;
   
   const lowerName = name.toLowerCase();
-  if (lowerName.includes('general waste') || lowerName.includes('refuse') || lowerName.includes('rubbish')) {
+  if (lowerName.includes('general waste') || lowerName.includes('refuse') || lowerName.includes('rubbish') || lowerName.includes('residual')) {
     color = 'grey';
     shortName = 'General Waste';
   } else if (lowerName.includes('container recycling') || (lowerName.includes('recycling') && !lowerName.includes('paper'))) {
@@ -72,10 +118,11 @@ const parseBinType = (rawType) => {
     shortName = 'Garden Waste';
   }
   
+  const defaultContainer = color === 'food' ? 'Outdoor Caddy' : 'Standard Bin';
   return {
     fullName: name,
     shortName,
-    container: container ? container.replace(/ - standard bin| - outdoor caddy/gi, '').trim() : 'Standard Bin',
+    container: container ? container.replace(/ - standard bin| - outdoor caddy/gi, '').trim() : defaultContainer,
     color
   };
 };
@@ -198,23 +245,38 @@ const drawBinIcon = (binColor, cx, cy, scale = 1.0) => {
 module.exports = {
   id: "east_suffolk_bins",
   name: "East Suffolk Bins",
-  description: "Shows the next four weeks of scheduled bin collections based on UPRN.",
+  description: "Shows upcoming scheduled bin collections via the East Suffolk mobile app API (UPRN or postcode).",
   configFields: [
     { 
       key: "uprn", 
-      label: "Property UPRN", 
+      label: "Property UPRN (optional if Postcode set)", 
       type: "text", 
       default: "", 
       helpUrl: "https://www.findmyaddress.co.uk/", 
       helpLabel: "🔍 Find UPRN" 
+    },
+    {
+      key: "postcode",
+      label: "Postcode (used if UPRN is blank)",
+      type: "text",
+      default: ""
+    },
+    {
+      key: "address",
+      label: "House Number or Name (optional filter)",
+      type: "text",
+      default: ""
     }
   ],
 
   async fetchData(settings) {
-    const uprn = (settings.uprn || "").trim();
+    let uprn = (settings.uprn || "").trim();
+    const postcode = (settings.postcode || "").trim();
+    const addressFilter = (settings.address || "").trim();
+    let resolvedAddress = "";
     
-    if (!uprn) {
-      console.log("[East Suffolk Bins] No UPRN configured, returning mock schedule.");
+    if (!uprn && !postcode) {
+      console.log("[East Suffolk Bins] No UPRN or postcode configured, returning mock schedule.");
       return {
         uprn: "MOCK_MODE",
         isMock: true,
@@ -223,123 +285,131 @@ module.exports = {
     }
     
     try {
-      // 1. Visit finder page to get session cookies
-      const mainRes = await makeRequest('https://my.eastsuffolk.gov.uk/service/Bin_collection_dates_finder');
-      let cookies = parseCookies(mainRes.headers);
-      
-      // 2. Visit iframe page to initialize session
-      const cookieHeader = cookies.map(c => `${c.name}=${c.value}`).join('; ');
-      const iframeRes = await makeRequest('https://my.eastsuffolk.gov.uk/fillform/?iframe_id=fillform-frame-1&db_id=', 'GET', null, {
-        'Cookie': cookieHeader,
-        'Referer': 'https://my.eastsuffolk.gov.uk/service/Bin_collection_dates_finder'
-      });
-      cookies = cookies.concat(parseCookies(iframeRes.headers));
-      const fullCookieHeader = cookies.map(c => `${c.name}=${c.value}`).join('; ');
-      const phpsessidCookie = cookies.find(c => c.name === 'PHPSESSID');
-      const sid = phpsessidCookie ? phpsessidCookie.value : '';
-      
-      if (!sid) {
-        throw new Error("Failed to extract PHPSESSID cookie");
+      // 1. Resolve UPRN from postcode if UPRN was not provided directly
+      if (!uprn && postcode) {
+        const resolved = await lookupUprnByPostcode(postcode, addressFilter);
+        uprn = resolved.uprn;
+        resolvedAddress = resolved.address;
       }
-      
-      // 3. Authenticate integration
-      const ts = Date.now();
-      const authUrl = `https://my.eastsuffolk.gov.uk/apibroker/runLookup?id=59e73f8bd860c&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&_=${ts}&sid=${sid}&noRetry=true`;
-      
-      const apiHeaders = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Referer': 'https://my.eastsuffolk.gov.uk/fillform/?iframe_id=fillform-frame-1&db_id=',
-        'Cookie': fullCookieHeader
-      };
-      
-      const authRes = await makeRequest(authUrl, 'POST', '{}', apiHeaders);
-      if (authRes.statusCode !== 200) {
-        throw new Error(`Authentication lookup failed with status: ${authRes.statusCode}`);
+
+      // 2. Fetch collection schedule from the East Suffolk Cloud 9 mobile API
+      const payload = await cloud9Request(`/wastecollections/${encodeURIComponent(uprn)}`);
+      const collectionData = (payload && (payload.wasteCollectionDates || payload.WasteCollectionDates)) || payload;
+
+      if (!collectionData || typeof collectionData !== 'object') {
+        throw new Error("Invalid response payload from Cloud 9 API");
       }
-      
-      const authPayload = JSON.parse(authRes.body);
-      const rowsData = authPayload.integration && authPayload.integration.transformed && authPayload.integration.transformed.rows_data;
-      if (!rowsData || !rowsData['0'] || !rowsData['0'].AuthenticateResponse) {
-        throw new Error("Bartec authentication token not returned");
-      }
-      const authToken = rowsData['0'].AuthenticateResponse;
-      
-      // 4. Query scheduled collections
-      const today = new Date();
-      const end = new Date(today.getTime() + 28 * 24 * 60 * 60 * 1000); // 28 days (4 weeks)
-      
-      const formatDate = (date) => {
-        return date.toISOString().split('T')[0] + 'T00:00:00';
-      };
-      
-      const requestBody = JSON.stringify({
-        formValues: {
-          Details: {
-            AuthenticateResponse: { value: authToken },
-            finalUPRN: { value: uprn },
-            minimum_date: { value: formatDate(today) },
-            maximum_date: { value: formatDate(end) }
+
+      // Collect all non-null container detail entries (container1CollectionDetails .. container10CollectionDetails or collections map)
+      const detailEntries = [];
+      if (collectionData.collections && typeof collectionData.collections === 'object') {
+        Object.values(collectionData.collections).forEach(entry => {
+          if (entry && typeof entry === 'object') detailEntries.push(entry);
+        });
+      } else {
+        Object.keys(collectionData).forEach(key => {
+          if (!key.toLowerCase().endsWith('collectiondetails')) return;
+          const val = collectionData[key];
+          if (Array.isArray(val)) {
+            val.forEach(item => { if (item && typeof item === 'object') detailEntries.push(item); });
+          } else if (val && typeof val === 'object') {
+            detailEntries.push(val);
           }
-        }
-      });
-      
-      const binsUrl = `https://my.eastsuffolk.gov.uk/apibroker/runLookup?id=68f900a32e7a4&repeat_against=&noRetry=false&getOnlyTokens=undefined&log_id=&app_name=AF-Renderer::Self&_=${Date.now()}&sid=${sid}`;
-      
-      const binsRes = await makeRequest(binsUrl, 'POST', requestBody, apiHeaders);
-      if (binsRes.statusCode !== 200) {
-        throw new Error(`Schedule query failed with status: ${binsRes.statusCode}`);
+        });
       }
-      
-      const binsPayload = JSON.parse(binsRes.body);
-      const binRows = binsPayload.integration && binsPayload.integration.transformed && binsPayload.integration.transformed.rows_data;
-      
-      if (!binRows || Object.keys(binRows).length === 0) {
+
+      // Group collections by date
+      const grouped = {};
+      const changeReasons = new Set();
+
+      detailEntries.forEach(details => {
+        const rawType = details.containerDescription || details.containerName || details.collectionType || '';
+        if (!rawType) return;
+
+        // Gather single and/or array dates supported by Cloud 9 API
+        const rawDates = [];
+        if (details.collectionDate) rawDates.push(details.collectionDate);
+        if (details.nextCollectionDate) rawDates.push(details.nextCollectionDate);
+        if (Array.isArray(details.collectionDates)) rawDates.push(...details.collectionDates);
+        if (Array.isArray(details.futureCollections)) {
+          details.futureCollections.forEach(fc => {
+            if (typeof fc === 'string') rawDates.push(fc);
+            else if (fc && typeof fc === 'object') {
+              rawDates.push(fc.collectionDate || fc.nextCollectionDate || fc.date);
+            }
+          });
+        }
+
+        if (details.dateChanged && details.dateChangeReason) {
+          changeReasons.add(String(details.dateChangeReason).trim());
+        }
+
+        const parsed = parseBinType(rawType);
+        const order = typeof details.order === 'number' ? details.order : 99;
+
+        rawDates.forEach(dVal => {
+          const isoDate = extractIsoDate(dVal);
+          if (!isoDate) return;
+
+          if (!grouped[isoDate]) {
+            grouped[isoDate] = {
+              date: isoDate,
+              dateChanged: false,
+              bins: []
+            };
+          }
+          if (details.dateChanged) {
+            grouped[isoDate].dateChanged = true;
+          }
+          if (!grouped[isoDate].bins.some(b => b.shortName === parsed.shortName)) {
+            grouped[isoDate].bins.push({ ...parsed, order });
+          }
+        });
+      });
+
+      let collections = Object.values(grouped)
+        .map(col => ({
+          date: col.date,
+          dateChanged: col.dateChanged,
+          bins: col.bins.sort((a, b) => a.order - b.order).map(({ order, ...bin }) => bin)
+        }))
+        .sort((a, b) => parseLocalDate(a.date) - parseLocalDate(b.date));
+
+      if (collections.length === 0) {
         console.log(`[East Suffolk Bins] No collections found for UPRN ${uprn}, using mock data.`);
         return {
           uprn,
+          address: resolvedAddress,
           isMock: false,
           warning: "No active collections found in council calendar.",
           collections: getMockCollections()
         };
       }
-      
-      // Group collections by date to prevent weekly food waste from squeezing out dry recycling and general waste
-      const grouped = {};
-      
-      Object.keys(binRows).forEach(key => {
-        const row = binRows[key];
-        const rawDate = row.CollectionDate ? row.CollectionDate.split('T')[0] : '';
-        const rawType = row.CollectionTypeDescriptive || '';
-        
-        if (rawDate && rawType) {
-          const parsed = parseBinType(rawType);
-          if (!grouped[rawDate]) {
-            grouped[rawDate] = {
-              date: rawDate,
-              bins: []
-            };
-          }
-          // Avoid duplicate bin types on the same day
-          if (!grouped[rawDate].bins.some(b => b.shortName === parsed.shortName)) {
-            grouped[rawDate].bins.push(parsed);
-          }
-        }
-      });
-      
-      // Sort collections by date
-      const collections = Object.values(grouped).sort((a, b) => new Date(a.date) - new Date(b.date));
-      
+
+      // Filter out past dates if upcoming dates are available
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const upcoming = collections.filter(c => parseLocalDate(c.date) >= today);
+      if (upcoming.length > 0) {
+        collections = upcoming;
+      }
+
+      const warning = changeReasons.size > 0
+        ? `Schedule change: ${Array.from(changeReasons).join('; ')}`
+        : undefined;
+
       return {
         uprn,
+        address: resolvedAddress,
         isMock: false,
-        collections: collections.slice(0, 4) // Show next 4 collection dates (weeks)
+        warning,
+        collections: collections.slice(0, 4)
       };
       
     } catch (e) {
       console.error("[East Suffolk Bins] Error fetching live schedule, using fallback mock data:", e.message);
       return {
-        uprn,
+        uprn: uprn || postcode,
         isMock: true,
         error: e.message,
         collections: getMockCollections()
@@ -356,14 +426,14 @@ module.exports = {
     const getDaysRemainingText = (dateStr) => {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      const colDate = new Date(dateStr);
-      colDate.setHours(0, 0, 0, 0);
+      const colDate = parseLocalDate(dateStr);
       
       const diffTime = colDate - today;
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
       
       if (diffDays === 0) return "TODAY";
       if (diffDays === 1) return "TOMORROW";
+      if (diffDays < 0) return `${Math.abs(diffDays)}d ago`;
       if (diffDays < 7) return `In ${diffDays} days`;
       const weeks = Math.floor(diffDays / 7);
       const remDays = diffDays % 7;
@@ -377,7 +447,7 @@ module.exports = {
     const formatDateLabel = (dateStr) => {
       const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const d = new Date(dateStr);
+      const d = parseLocalDate(dateStr);
       return `${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]}`;
     };
 
@@ -385,15 +455,20 @@ module.exports = {
       // 1. Elegant Card-based Full-Screen Dashboard Layout
       const maxCards = 4;
       const activeCollections = collections.slice(0, maxCards);
+      const cardCount = activeCollections.length;
       
       let cardsHtml = '';
-      const cardWidth = 175;
+      const cardGap = 20;
+      const cardWidth = cardCount <= 1
+        ? Math.min(360, width - padding * 2)
+        : Math.floor((width - padding * 2 - cardGap * (cardCount - 1)) / cardCount);
       const cardHeight = 340;
-      const cardGap = (width - padding * 2 - cardWidth * maxCards) / (maxCards - 1);
+      const totalCardsWidth = cardCount * cardWidth + Math.max(0, cardCount - 1) * cardGap;
+      const offsetX = Math.floor((width - totalCardsWidth) / 2);
       const startY = 85;
 
       activeCollections.forEach((col, idx) => {
-        const startX = padding + idx * (cardWidth + cardGap);
+        const startX = offsetX + idx * (cardWidth + cardGap);
         const daysText = getDaysRemainingText(col.date);
         const dateText = formatDateLabel(col.date);
         
@@ -488,12 +563,14 @@ module.exports = {
       }
 
       // Title Subtitle Label
-      let subtitle = `SCHEDULED SERVICE CALENDAR (UPRN: ${data.uprn})`;
+      let subtitle = data.address
+        ? `SCHEDULED SERVICE CALENDAR (${data.address})`
+        : `SCHEDULED SERVICE CALENDAR (UPRN: ${data.uprn})`;
       if (data.isMock) {
         subtitle = "DEMONSTRATION CALENDAR (FALLBACK MOCK DATA)";
       }
       if (data.warning) {
-        subtitle += ` — ⚠️ ${data.warning}`;
+        subtitle += ` - ${data.warning}`;
       }
 
       return `

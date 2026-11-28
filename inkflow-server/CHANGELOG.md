@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.7] - 2026-11-28
+- Migrate East Suffolk Bins plugin from the retired `my.eastsuffolk.gov.uk` AchieveForms portal to the official East Suffolk Cloud 9 Citizen Mobile API.
+- Add optional postcode + house number/name address lookup in addition to UPRN.
+- Dynamically size full-screen bin schedule cards for 1-4 upcoming collection dates and surface council schedule change notices.
+
 ## [1.0.6] - 2026-10-20
 - Fix TRMNL firmware v1.8.17 setup handshake by returning required filename parameter.
 - Enforce plain HTTP protocol on LAN/port 5000 requests to avoid SSL errors from reverse proxies.
